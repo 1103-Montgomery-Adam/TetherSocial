@@ -11,4 +11,9 @@ Adam Montgomery, November 28th, 2026
 -THINGS TO ADD LATER:
     -Need a way for users to view the track in linear time format,
         allowing them to restart to drag to a specific timestamp.
+    -Exaustive testing, this iteration only included 1 audio file living
+    in firebase, we need to test pagination with it involving firebase
+        retrievals.
+    -Need to add timestamping to Posts so they are retrieved in order.
+    -Music genre tags needed on Posts as well.
     
