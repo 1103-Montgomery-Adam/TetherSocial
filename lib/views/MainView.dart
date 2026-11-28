@@ -2,7 +2,10 @@
 //This file was created with the help of Claude code!
 
 import 'package:flutter/material.dart';
+import 'package:tether_social/services/DemoAudioService.dart';
 import 'package:tether_social/theme/TetherTheme.dart';
+import 'package:tether_social/viewmodels/ViewPostsViewModel.dart';
+import 'package:tether_social/views/DiscoverPostsView.dart';
 
 /// Root shell of the app: hosts the bottom navigation bar and swaps between
 /// the Feed, Upload and Profile tabs.
@@ -16,15 +19,24 @@ class MainView extends StatefulWidget {
 class _MainViewState extends State<MainView> {
   int _selectedIndex = 0;
 
+  // Created once and kept for the app's lifetime so the feed survives tab switches.
+  final ViewPostsViewModel _viewPostsViewModel = ViewPostsViewModel(DemoAudioService());
+
+  @override
+  void dispose() {
+    _viewPostsViewModel.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        // TODO: replace placeholders with DiscoverPostsView, CreatePostView
-        // and UserAccountView as they are built.
-        children: const [
-          _PlaceholderTab(label: 'Explore'),
+        // TODO: replace placeholders with CreatePostView and UserAccountView
+        // as they are built.
+        children: [
+          DiscoverPostsView(viewModel: _viewPostsViewModel),
           _PlaceholderTab(label: 'Upload'),
           _PlaceholderTab(label: 'Profile'),
         ],
