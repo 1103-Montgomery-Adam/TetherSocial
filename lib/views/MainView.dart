@@ -4,13 +4,17 @@
 import 'package:flutter/material.dart';
 import 'package:tether_social/services/DemoAudioService.dart';
 import 'package:tether_social/theme/TetherTheme.dart';
+import 'package:tether_social/services/AuthService.dart';
 import 'package:tether_social/viewmodels/ViewPostsViewModel.dart';
+import 'package:tether_social/views/CreatePostView.dart';
 import 'package:tether_social/views/DiscoverPostsView.dart';
+import 'package:tether_social/views/UserAccountView.dart';
 
 /// Root shell of the app: hosts the bottom navigation bar and swaps between
 /// the Feed, Upload and Profile tabs.
 class MainView extends StatefulWidget {
-  const MainView({super.key});
+  final AuthService auth;
+  const MainView({super.key, required this.auth});
 
   @override
   State<MainView> createState() => _MainViewState();
@@ -33,12 +37,10 @@ class _MainViewState extends State<MainView> {
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        // TODO: replace placeholders with CreatePostView and UserAccountView
-        // as they are built.
         children: [
           DiscoverPostsView(viewModel: _viewPostsViewModel),
-          _PlaceholderTab(label: 'Upload'),
-          _PlaceholderTab(label: 'Profile'),
+          CreatePostView(auth: widget.auth),
+          UserAccountView(auth: widget.auth),
         ],
       ),
       // Colors and fonts come from TetherTheme.navigationBarTheme.
@@ -89,21 +91,6 @@ class _UploadIcon extends StatelessWidget {
         Icons.add_rounded,
         size: 22,
         color: selected ? Colors.white : TetherColors.textPrimary,
-      ),
-    );
-  }
-}
-
-/// Temporary stand-in until each tab's real view exists.
-class _PlaceholderTab extends StatelessWidget {
-  final String label;
-  const _PlaceholderTab({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Text(label, style: Theme.of(context).textTheme.headlineMedium),
       ),
     );
   }
