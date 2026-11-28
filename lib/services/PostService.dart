@@ -33,6 +33,23 @@ class PostService{
   }
  }
 
+ /// Fetches up to [limit] posts' metadata, ordered by postId.
+ /// Pass the last postId of the previous page as [startAfterPostId] to get the next page.
+ // TODO: order by a createdAt timestamp (newest first) once Post has one.
+ Future<List<Post>> downloadPostBatch({int limit = 10, String? startAfterPostId}) async {
+   try {
+     Query<Map<String, dynamic>> query = _db.collection('posts').orderBy('postId');
+     if (startAfterPostId != null) {
+       query = query.startAfter([startAfterPostId]);
+     }
+     // Apply limit after the cursor (fake_cloud_firestore applies them in call order).
+     final snapshot = await query.limit(limit).get();
+     return snapshot.docs.map((doc) => Post.fromJson(doc.data())).toList();
+   } catch (e) {
+     throw Exception("Firestore Batch Fetch Error: $e");
+   }
+ }
+
  Future<void> deletePost(String postId) async {
   try {
     await _db.collection('posts').doc(postId).delete();
