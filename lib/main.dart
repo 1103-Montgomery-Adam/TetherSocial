@@ -5,6 +5,8 @@ import 'firebase_options.dart';
 import 'package:tether_social/services/DemoAudioService.dart';
 import 'package:tether_social/viewmodels/AudioDemoViewModel.dart';
 import 'package:tether_social/views/AudioDemoView.dart';
+import 'package:tether_social/views/MainView.dart';
+import 'package:tether_social/theme/TetherTheme.dart';
 
 //Use "flutter run -d chrome" to run this current code
 
@@ -17,7 +19,8 @@ void main() async {
     runApp(
        MaterialApp(
       title: 'Tether',
-      home: AudioDemoView(viewModel: AudioDemoViewModel(DemoAudioService())),
+      theme: TetherTheme.dark,
+      home: MainView(), //AudioDemoView(viewModel: AudioDemoViewModel(DemoAudioService())),
     ),
   );
 }
