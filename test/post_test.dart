@@ -3,7 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:typed_data';
-import 'package:tether_social/models/post.dart';
+import 'package:tether_social/models/Post.dart';
 
 //Use "flutter test test/post_test.dart" to run these tests
 
