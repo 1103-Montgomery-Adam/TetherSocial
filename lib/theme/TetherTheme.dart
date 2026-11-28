@@ -62,7 +62,6 @@ class TetherTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: TetherColors.navBar,
         surfaceTintColor: Colors.transparent,
-        // The mockup marks the selected tab by color only, with no pill.
         indicatorColor: Colors.transparent,
         height: 64,
         iconTheme: WidgetStateProperty.resolveWith(

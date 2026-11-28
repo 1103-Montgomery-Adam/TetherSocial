@@ -2,3 +2,13 @@ Adam Montgomery, November 16th, 2026
 -Built EncryptionService file
 -Had tests made aswell, athough I haven't run them or used them
 
+Adam Montgomery, November 28th, 2026
+-Built and added MainView so serve as master root view 
+-Made TetherTheme to help keep UI consistent across different views
+-Added DiscoverPosts as our basic explore page.
+-Added pagination logic to retrieve post metadata in batches, followed by
+    audio download if a user selects to listen to a given song.
+-THINGS TO ADD LATER:
+    -Need a way for users to view the track in linear time format,
+        allowing them to restart to drag to a specific timestamp.
+    
