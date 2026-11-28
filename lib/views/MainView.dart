@@ -3,11 +3,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:tether_social/theme/TetherTheme.dart';
-
+import 'package:tether_social/services/AuthService.dart';
+import 'package:tether_social/views/CreatePostView.dart';
+import 'package:tether_social/views/UserAccountView.dart';
 /// Root shell of the app: hosts the bottom navigation bar and swaps between
 /// the Feed, Upload and Profile tabs.
 class MainView extends StatefulWidget {
-  const MainView({super.key});
+  final AuthService auth;
+  const MainView({super.key, required this.auth});
 
   @override
   State<MainView> createState() => _MainViewState();
@@ -23,10 +26,11 @@ class _MainViewState extends State<MainView> {
         index: _selectedIndex,
         // TODO: replace placeholders with DiscoverPostsView, CreatePostView
         // and UserAccountView as they are built.
-        children: const [
-          _PlaceholderTab(label: 'Explore'),
-          _PlaceholderTab(label: 'Upload'),
-          _PlaceholderTab(label: 'Profile'),
+        children: [ 
+          const _PlaceholderTab(label: 'Explore'),
+          CreatePostView(auth: widget.auth),
+          UserAccountView(auth: widget.auth),
+
         ],
       ),
       // Colors and fonts come from TetherTheme.navigationBarTheme.

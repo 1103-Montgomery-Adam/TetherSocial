@@ -26,7 +26,7 @@ void main() async {
         listenable: auth,
         builder: (context, child) => auth.currentUser == null
             ? LoginView(key: const ValueKey('login'), auth: auth)
-            : const MainView(key: ValueKey('main')),
+            : MainView(key: const ValueKey('main'), auth: auth),
       ),
     ),
   );

@@ -1,6 +1,6 @@
 // AuthService.dart
-// Author: Elijah Gutierrez
-// Date: 2026-11-18
+// Author: Elijah 
+// Date: 2026-11-18 (updated 2026-11-28: updateDisplayName, deleteAccount)
 //
 // Model layer for accounts: sign-up, login, email verification, sign-out.
 //
@@ -34,7 +34,7 @@ class AuthException implements Exception {
 class _StubAccount {
   final String uid;
   final String password;
-  final String displayName;
+  String displayName;
   bool verified = false;
   bool verificationSent = false;
   _StubAccount(this.uid, this.password, this.displayName);
@@ -115,6 +115,26 @@ class AuthService extends ChangeNotifier {
   Future<void> sendPasswordReset(String email) async {
     await _fakeDelay();
     debugPrint('[AuthService stub] Password reset "sent" to $email');
+  }
+
+  // Firebase: await currentUser!.updateDisplayName(name); await currentUser!.reload();
+  Future<void> updateDisplayName(String name) async {
+    await _fakeDelay();
+    final email = _currentEmail;
+    if (email == null) throw const AuthException('You\'re signed out.');
+    _accounts[email]!.displayName = name.trim();
+    notifyListeners();
+  }
+
+  // Firebase: await currentUser!.delete(). Firebase may throw
+  // 'requires-recent-login'; then ask the user to log in again and retry.
+  Future<void> deleteAccount() async {
+    await _fakeDelay();
+    final email = _currentEmail;
+    if (email == null) return;
+    _accounts.remove(email);
+    _currentEmail = null;
+    notifyListeners();
   }
 
   // Firebase: FirebaseAuth.instance.signOut()
