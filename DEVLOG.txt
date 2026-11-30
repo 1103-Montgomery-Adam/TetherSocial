@@ -16,4 +16,28 @@ Adam Montgomery, November 28th, 2026
         retrievals.
     -Need to add timestamping to Posts so they are retrieved in order.
     -Music genre tags needed on Posts as well.
+
+Jackson Palmer, November 29th, 2026
+- Expanded Post model with metadata: title, genre, description, lookingFor,
+    assetStoragePath, mimeType, createdAt (Timestamp), status.
+    decryptionKey/audioBytes remain in-memory only, never serialized.
+- PostService: uploadPost now writes createdAt via FieldValue.serverTimestamp();
+    downloadPostBatch now orders by createdAt descending and filters
+    status == 'published' (resolves the previous timestamping TODO); added fetchPostsByPoster
+    for the profile page; removed unused CloudflareKeyService import.
+- UploadService: uploadTrack now writes the full metadata to Firestore
+    instead of just postId/posterId; tracksBy now queries Firestore via
+    PostService instead of the in-memory _fakePosts list.
+    Audio upload itself is still simulated (STUB).
+- DiscoverPostsView: post cards now show title + genre instead of posterId.
+- Tests: rewrote post_test and post_service_test for the new schema;
+    updated demo_audio_service_test seeding to explicit timestamps so
+    createdAt ordering is deterministic. encryption_test.dart is still commented out - needs its own pass later.
+- Added firestore.indexes.json + firestore section in firebase.json for the
+    two composite indexes the feed/profile queries require. Deploy with:
+    firebase deploy --only firestore:indexes --project tether-11731
+- THINGS TO ADD LATER:
+    - Real audio upload in UploadService (Cloud Storage + encryption +
+        Cloudflare key, mirroring DemoAudioService.upload()).
+    - Persist file size in Post metadata (tracksBy currently reports 0).
     

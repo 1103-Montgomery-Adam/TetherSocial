@@ -207,19 +207,28 @@ class _PostCard extends StatelessWidget {
             onPressed: onPlayPressed,
           ),
           const SizedBox(width: 12),
-          Expanded(
+                    Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  post.posterId,
+                  post.title.isEmpty ? 'Untitled' : post.title,
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
                       ?.copyWith(fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (post.genre.isNotEmpty)
+                  Text(
+                    post.genre,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: TetherColors.textSecondary),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 if (hasAudioError)
                   Text(
                     "Couldn't load audio. Tap play to retry.",
