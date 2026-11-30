@@ -1,7 +1,11 @@
 //Adam Montgomery 11/28/2026
 //This file was created with the help of Claude code!
+//Updated 2026/11/29: PostService.downloadPostBatch now orders by createdAt
+//descending and filters status == 'published'. Seed loop writes explicit
+//timestamps directly to the fake DB so ordering is deterministic.
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_storage_mocks/firebase_storage_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,8 +40,27 @@ void main() {
       final storageService = CloudStorageService(storage: mockStorage);
       final keys = <String, String>{};
 
-      for (final id in postIds) {
-        await postService.uploadPost(post: Post(postId: id, posterId: 'artist-$id'));
+      for (var i = 0; i < postIds.length; i++) {
+        final id = postIds[i];
+        // Flip the clock: post-01 is newest, post-12 is oldest. Written
+        // directly so PostService.uploadPost's serverTimestamp() does not
+        // override these deterministic values.
+        final createdAt = Timestamp.fromMillisecondsSinceEpoch(
+          (postIds.length - i) * 1000,
+        );
+        await fakeDb.collection('posts').doc(id).set({
+          'postId': id,
+          'posterId': 'artist-$id',
+          'title': 'Title $id',
+          'genre': 'Lo-fi',
+          'description': '',
+          'lookingFor': '',
+          'assetStoragePath': 'audio/$id.mp3',
+          'mimeType': 'audio/mpeg',
+          'status': 'published',
+          'createdAt': createdAt,
+        });
+
         final encrypted = encryption.encrypt(audioFor(id));
         if (id != missingAudio) {
           await storageService.uploadAudio(trackId: id, audio: encrypted.encryptedAudio);
@@ -82,6 +105,7 @@ void main() {
     });
 
     test('downloadAudio returns correctly decrypted audio', () async {
+      // post-01 is newest under the seeded ordering, so it is on page 1.
       final batch = await service.downloadBatch();
       final post = batch.posts.firstWhere((p) => p.postId == 'post-01');
 
@@ -104,6 +128,8 @@ void main() {
     test('paginates through every post exactly once', () async {
       final first = await service.downloadBatch();
       expect(first.hasMore, isTrue);
+      // Newest-first: page 1 holds post-01 .. post-10 (post-05 dropped for
+      // missing key), so the cursor is the 10th fetched metadata doc.
       expect(first.nextCursor, 'post-10');
 
       final second = await service.downloadBatch(startAfterPostId: first.nextCursor);
@@ -112,7 +138,9 @@ void main() {
     });
 
     test('cursor advances past a failed post at the end of a page', () async {
-      // Page of 5 ends on post-05, which has no key.
+      // Under newest-first, the first page of 5 is post-01..post-05; post-05
+      // is the key-less one that gets dropped, so the cursor must still be
+      // post-05 to avoid re-fetching it forever.
       final first = await service.downloadBatch(batchSize: 5);
       expect(first.posts.map((p) => p.postId), ['post-01', 'post-02', 'post-03', 'post-04']);
       expect(first.nextCursor, 'post-05');

@@ -5,11 +5,11 @@
 // Model layer for posting a track: picking an audio file from the device and
 // uploading it with its details.
 //
-// Post record: saved to Firestore through the team's PostService (postId and
-// posterId only, because that's all the Post model holds right now).
-// Audio file + title/genre/etc.: STILL A STUB, kept in memory until Cloud
-// Storage exists and Post gets those fields. Swap the bodies marked STUB for
-// the calls named in the comments. The viewmodel and view won't need to change.
+// Post record: saved to Firestore through PostService with the full metadata
+// (title, genre, description, lookingFor, asset path, mime type, status).
+// Audio file upload: STILL A STUB — the progress bar is simulated. Swap the
+// block marked STUB for a real FirebaseStorage.putData task when Cloud Storage
+// is wired up. The viewmodel and view won't need to change.
 //
 // Needs: flutter pub add file_picker   (written for file_picker 13.x)
 import 'dart:typed_data';
@@ -84,13 +84,25 @@ class UploadService {
       _contentTypes[extension] ?? 'application/octet-stream';
 
   // STUB storage
-  static final Map<String, Uint8List> _fakeBucket = {};
-  static final List<UploadedTrack> _fakePosts = [];
+  //static final Map<String, Uint8List> _fakeBucket = {};
+  //static final List<UploadedTrack> _fakePosts = [];
 
   /// Tracks this user has posted, newest first.
-  /// STUB: reads the in-memory list. Firebase: query 'posts' where posterId == uid.
   Future<List<UploadedTrack>> tracksBy(String uid) async {
-    return _fakePosts.where((t) => t.ownerUid == uid).toList().reversed.toList();
+    final posts = await _posts.fetchPostsByPoster(uid);
+    return posts
+        .map((p) => UploadedTrack(
+              id: p.postId,
+              ownerUid: p.posterId,
+              title: p.title,
+              genre: p.genre,
+              description: p.description,
+              lookingFor: p.lookingFor,
+              fileName: p.assetStoragePath.split('/').last,
+              sizeBytes: 0,
+              createdAt: p.createdAt.toDate(),
+            ))
+        .toList();
   }
 
   /// Opens the device's file chooser. Returns null if the user cancels.
@@ -141,27 +153,31 @@ class UploadService {
       await Future.delayed(const Duration(milliseconds: 150));
       onProgress?.call(i / 10);
     }
-    _fakeBucket[id] = audio.bytes;
+      final storagePath = 'audio/$id.${audio.extension}';
 
-    final track = UploadedTrack(
-      id: id,
-      ownerUid: ownerUid,
+    final post = Post(
+      postId: id,
+      posterId: ownerUid,
       title: title.trim(),
       genre: genre,
       description: description.trim(),
       lookingFor: lookingFor.trim(),
+      assetStoragePath: storagePath,
+      mimeType: contentTypeFor(audio.extension),
+      status: 'published',
+    );
+    await _posts.uploadPost(post: post);
+
+    return UploadedTrack(
+      id: id,
+      ownerUid: ownerUid,
+      title: post.title,
+      genre: post.genre,
+      description: post.description,
+      lookingFor: post.lookingFor,
       fileName: audio.fileName,
       sizeBytes: audio.sizeBytes,
       createdAt: DateTime.now(),
     );
-
-    // Real: save the post record to Firestore via the team's PostService.
-    // Once Post has title/genre/description/lookingFor fields, pass them here too.
-    await _posts.uploadPost(post: Post(postId: id, posterId: ownerUid));
-
-    // STUB: keep the extra details in memory until Post can hold them.
-    // Encryption (later): upload this track's key with Adam's CloudflareKeyService.
-    _fakePosts.add(track);
-    return track;
   }
 }
