@@ -7,14 +7,17 @@
 //
 // Post record: saved to Firestore through PostService with the full metadata
 // (title, genre, description, lookingFor, asset path, mime type, status).
-// Audio file upload: STILL A STUB — the progress bar is simulated. Swap the
-// block marked STUB for a real FirebaseStorage.putData task when Cloud Storage
-// is wired up. The viewmodel and view won't need to change.
+// Audio file upload: encrypted with ChaCha20, stored in Cloud Storage with real
+// progress, and its key stored in the Cloudflare key escrow (2026-11-30).
 //
 // Needs: flutter pub add file_picker   (written for file_picker 13.x)
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:tether_social/models/Post.dart';
+import 'package:tether_social/services/CloudflareKeyService.dart';
+import 'package:tether_social/services/EncryptionService.dart';
 import 'package:tether_social/services/PostService.dart';
 
 class PickedAudio {
@@ -66,7 +69,20 @@ class UploadException implements Exception {
 
 class UploadService {
   final PostService _posts;
-  UploadService({PostService? posts}) : _posts = posts ?? PostService();
+  final FirebaseStorage _storage;
+  final CloudflareKeyService _keys;
+  final EncryptionService _encryption;
+
+  // Optional parameters allow fakes to be injected in tests.
+  UploadService({
+    PostService? posts,
+    FirebaseStorage? storage,
+    CloudflareKeyService? keys,
+    EncryptionService? encryption,
+  })  : _posts = posts ?? PostService(),
+        _storage = storage ?? FirebaseStorage.instance,
+        _keys = keys ?? CloudflareKeyService(),
+        _encryption = encryption ?? EncryptionService();
 
   static const List<String> allowedExtensions = ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'];
   static const int maxSizeBytes = 50 * 1024 * 1024; // 50 MB
@@ -131,7 +147,8 @@ class UploadService {
     return PickedAudio(fileName: file.name, extension: ext, bytes: bytes);
   }
 
-  /// Uploads the audio and saves the post. [onProgress] gets 0.0 to 1.0.
+  /// Encrypts and uploads the audio, stores its key, then saves the post.
+  /// [onProgress] gets 0.0 to 1.0.
   Future<UploadedTrack> uploadTrack({
     required String ownerUid,
     required PickedAudio audio,
@@ -142,19 +159,52 @@ class UploadService {
     void Function(double progress)? onProgress,
   }) async {
     final id = 'track_${DateTime.now().millisecondsSinceEpoch}';
+    // The feed reads audio from audio/<id>.mp3 (CloudStorageService.downloadAudio),
+    // so store it there whatever the format. The stored bytes are encrypted, so the
+    // extension is only a name; the real format is kept in the post's mimeType.
+    final storagePath = 'audio/$id.mp3';
+    onProgress?.call(0);
 
-    // STUB: pretend to upload in 10 steps.
-    // Firebase: final task = FirebaseStorage.instance
-    //     .ref('tracks/$ownerUid/$id.${audio.extension}')
-    //     .putData(audio.bytes, SettableMetadata(contentType: contentTypeFor(audio.extension)));
-    //   task.snapshotEvents.listen((s) => onProgress?.call(s.bytesTransferred / s.totalBytes));
-    //   await task;
-    for (var i = 1; i <= 10; i++) {
-      await Future.delayed(const Duration(milliseconds: 150));
-      onProgress?.call(i / 10);
+    // 1. Encrypt.
+    final EncryptionResult encrypted = _encryption.encrypt(audio.bytes);
+
+    // 2. Upload the encrypted audio, reporting real progress.
+    final Reference ref = _storage.ref(storagePath);
+    try {
+      final UploadTask task = ref.putData(
+        encrypted.encryptedAudio,
+        SettableMetadata(contentType: 'application/octet-stream'),
+      );
+      // Byte counts are only meaningful while the upload is running.
+      final progressSub = task.snapshotEvents.listen((s) {
+        if (s.state == TaskState.running && s.totalBytes > 0) {
+          onProgress?.call(0.9 * s.bytesTransferred / s.totalBytes);
+        }
+      });
+      try {
+        await task;
+      } finally {
+        await progressSub.cancel();
+      }
+      onProgress?.call(0.9);
+    } on FirebaseException catch (e) {
+      debugPrint('UploadService storage upload failed: $e');
+      throw const UploadException('Couldn\'t upload your track. Check your connection and try again.');
     }
-      final storagePath = 'audio/$id.${audio.extension}';
 
+    // 3. Store the key. Without it the track can never be played, so undo the upload.
+    try {
+      await _keys.uploadKey(
+        trackId: id,
+        encryptionKey: EncryptionService.keyToHex(encrypted.key),
+      );
+    } catch (e) {
+      debugPrint('UploadService key upload failed: $e');
+      await _deleteQuietly(() => ref.delete());
+      throw const UploadException('Couldn\'t secure your track. Try again.');
+    }
+
+    // 4. Save the post last, so the feed only ever sees complete tracks.
     final post = Post(
       postId: id,
       posterId: ownerUid,
@@ -166,7 +216,15 @@ class UploadService {
       mimeType: contentTypeFor(audio.extension),
       status: 'published',
     );
-    await _posts.uploadPost(post: post);
+    try {
+      await _posts.uploadPost(post: post);
+    } catch (e) {
+      debugPrint('UploadService post save failed: $e');
+      await _deleteQuietly(() => _keys.deleteKey(trackId: id));
+      await _deleteQuietly(() => ref.delete());
+      throw const UploadException('Could not publish your track. Please ry again.');
+    }
+    onProgress?.call(1);
 
     return UploadedTrack(
       id: id,
@@ -179,5 +237,15 @@ class UploadService {
       sizeBytes: audio.sizeBytes,
       createdAt: DateTime.now(),
     );
+  }
+
+  /// Runs a cleanup step, logging instead of throwing if it fails, so the
+  /// user sees the original error rather than a cleanup error.
+  Future<void> _deleteQuietly(Future<void> Function() cleanup) async {
+    try {
+      await cleanup();
+    } catch (e) {
+      debugPrint('UploadService cleanup failed (may leave an orphaned file/key): $e');
+    }
   }
 }

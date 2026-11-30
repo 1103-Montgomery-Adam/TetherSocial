@@ -40,4 +40,16 @@ Jackson Palmer, November 29th, 2026
     - Real audio upload in UploadService (Cloud Storage + encryption +
         Cloudflare key, mirroring DemoAudioService.upload()).
     - Persist file size in Post metadata (tracksBy currently reports 0).
-    
+
+Adam Montgomery, November 30th 2026
+-CHANGED deletion order in UserAccountViewModel delete function to delete
+    a users auth account first, then the user account.
+-Added firestore and cloudflare encryption stubs to Upload services 
+    upload function
+
+- THINGS TO ADD LATER:
+    -All audio file types are currently hardcode stored as .mp3 (This is 
+        technically incorrect even for true mp3 files because they are stored
+        as encrypted bytes within cloud storage), we should consider converting
+        everything to a single file type or adding functionality to identify different
+        file types.

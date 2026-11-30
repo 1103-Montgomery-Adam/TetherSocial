@@ -138,7 +138,10 @@ class ViewPostsViewModel extends ChangeNotifier {
       _currentPostId = id;
       _isPlaying = true;
       notifyListeners();
-      await player.play(BytesSource(audio, mimeType: 'audio/mpeg'));
+      // Tell the player the real format (wav, flac, ...) so every platform can
+      // decode it. Older posts without a mimeType fall back to mp3.
+      final String mimeType = post.mimeType.isEmpty ? 'audio/mpeg' : post.mimeType;
+      await player.play(BytesSource(audio, mimeType: mimeType));
     } catch (e) {
       debugPrint('ViewPostsViewModel playback error for $id: $e');
       // Only show the error if this post is still the one the user wants.
