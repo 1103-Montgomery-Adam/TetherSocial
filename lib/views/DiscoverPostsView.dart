@@ -1,6 +1,7 @@
 //Adam Montgomery 11/28/2026
 //This file was created with the help of Claude code!
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tether_social/models/Post.dart';
 import 'package:tether_social/theme/TetherTheme.dart';
@@ -115,6 +116,9 @@ class _DiscoverPostsViewState extends State<DiscoverPostsView> {
             isAudioLoading: _viewModel.isAudioLoading(post),
             hasAudioError: _viewModel.hasAudioError(post),
             onPlayPressed: () => _viewModel.togglePlayback(post),
+            isActive: _viewModel.isActive(post),
+            progress: _viewModel.progress,
+            onSeek: (position) => _viewModel.seek(post, position),
           );
         },
       ),
@@ -175,7 +179,7 @@ class _ErrorMessage extends StatelessWidget {
   }
 }
 
-/// One post in the feed: poster name and a play/pause button.
+/// One post in the feed: play/pause button, title and genre, and a scrub bar.
 class _PostCard extends StatelessWidget {
   final Post post;
   final bool isPlaying;
@@ -183,23 +187,49 @@ class _PostCard extends StatelessWidget {
   final bool hasAudioError;
   final VoidCallback onPlayPressed;
 
+  /// True if this post is loaded in the player, so its scrub bar is live.
+  final bool isActive;
+  final ValueListenable<PlaybackProgress> progress;
+  final ValueChanged<Duration> onSeek;
+
   const _PostCard({
     required this.post,
     required this.isPlaying,
     required this.isAudioLoading,
     required this.hasAudioError,
     required this.onPlayPressed,
+    required this.isActive,
+    required this.progress,
+    required this.onSeek,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       decoration: BoxDecoration(
         color: TetherColors.surface,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
+        children: [
+          _buildHeader(context),
+          // Only the active card listens to position updates; the others
+          // show an idle bar and never rebuild during playback.
+          isActive
+              ? ValueListenableBuilder<PlaybackProgress>(
+                  valueListenable: progress,
+                  builder: (context, value, _) =>
+                      _ScrubBar(progress: value, onSeek: onSeek),
+                )
+              : const _ScrubBar(progress: null),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Row(
         children: [
           _PlayButton(
             isPlaying: isPlaying,
@@ -241,8 +271,96 @@ class _PostCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
     );
+  }
+}
+
+/// Seek bar with elapsed / total time. Pass a null [progress] for a post that
+/// isn't loaded in the player: the bar is shown idle and can't be dragged.
+class _ScrubBar extends StatefulWidget {
+  final PlaybackProgress? progress;
+  final ValueChanged<Duration>? onSeek;
+
+  const _ScrubBar({required this.progress, this.onSeek});
+
+  @override
+  State<_ScrubBar> createState() => _ScrubBarState();
+}
+
+class _ScrubBarState extends State<_ScrubBar> {
+  /// Thumb position (ms) while the user is dragging. While set, it overrides
+  /// the player's position so live updates don't yank the thumb around.
+  double? _dragMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final PlaybackProgress? progress = widget.progress;
+    final Duration? duration = progress?.duration;
+    final bool canSeek = progress != null && duration != null && widget.onSeek != null;
+
+    final double maxMs = canSeek ? duration.inMilliseconds.toDouble() : 1;
+    final double positionMs =
+        (_dragMs ?? progress?.position.inMilliseconds.toDouble() ?? 0).clamp(0, maxMs);
+
+    final TextStyle? timeStyle = Theme.of(context)
+        .textTheme
+        .labelSmall
+        ?.copyWith(color: TetherColors.textSecondary, fontFeatures: const [FontFeature.tabularFigures()]);
+
+    return Row(
+      children: [
+        SizedBox(
+          width: 40,
+          child: Text(_format(Duration(milliseconds: positionMs.round())), style: timeStyle),
+        ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: TetherColors.accent,
+              inactiveTrackColor: TetherColors.border,
+              thumbColor: TetherColors.accent,
+              overlayColor: TetherColors.accent.withValues(alpha: 0.15),
+              disabledActiveTrackColor: TetherColors.border,
+              disabledInactiveTrackColor: TetherColors.border,
+              disabledThumbColor: Colors.transparent,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            ),
+            child: Slider(
+              value: positionMs,
+              max: maxMs,
+              // A null onChanged disables the slider.
+              onChanged: canSeek ? (ms) => setState(() => _dragMs = ms) : null,
+              onChangeEnd: canSeek
+                  ? (ms) {
+                      widget.onSeek!(Duration(milliseconds: ms.round()));
+                      setState(() => _dragMs = null);
+                    }
+                  : null,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 40,
+          child: Text(
+            duration == null ? '--:--' : _format(duration),
+            style: timeStyle,
+            textAlign: TextAlign.right,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 0:07, 3:48, 1:02:15
+  static String _format(Duration d) {
+    final String seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
+    if (d.inHours > 0) {
+      final String minutes = (d.inMinutes % 60).toString().padLeft(2, '0');
+      return '${d.inHours}:$minutes:$seconds';
+    }
+    return '${d.inMinutes}:$seconds';
   }
 }
 

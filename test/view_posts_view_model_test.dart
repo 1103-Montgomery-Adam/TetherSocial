@@ -54,6 +54,17 @@ class FakePlayer extends Fake implements AudioPlayer {
   @override
   Stream<void> get onPlayerComplete => completeController.stream;
 
+  final StreamController<Duration> positionController = StreamController<Duration>.broadcast();
+  final StreamController<Duration> durationController = StreamController<Duration>.broadcast();
+
+  @override
+  Stream<Duration> get onPositionChanged => positionController.stream;
+  @override
+  Stream<Duration> get onDurationChanged => durationController.stream;
+
+  @override
+  Future<void> seek(Duration position) async => log.add('seek ${position.inSeconds}s');
+
   @override
   Future<void> play(Source source, {double? volume, double? balance, AudioContext? ctx, Duration? position, PlayerMode? mode}) async {
     final bytesSource = source as BytesSource;
@@ -301,6 +312,109 @@ void main() {
       vm.togglePlayback(a);
       vm.dispose();
       expect(player.log, contains('dispose'));
+    });
+  });
+
+  group('scrub bar', () {
+    late FakeAudioService service;
+    late FakePlayer player;
+    late ViewPostsViewModel vm;
+    late Post a, b;
+
+    setUp(() async {
+      service = FakeAudioService([page(['a', 'b'], hasMore: false)]);
+      player = FakePlayer();
+      vm = ViewPostsViewModel(service, playerFactory: () => player);
+      await vm.loadMorePosts();
+      a = vm.posts[0];
+      b = vm.posts[1];
+    });
+
+    Future<void> tick() => Future<void>.delayed(Duration.zero);
+
+    test('progress follows the player once a track is playing', () async {
+      await vm.togglePlayback(a);
+      player.durationController.add(const Duration(minutes: 3));
+      player.positionController.add(const Duration(seconds: 42));
+      await tick();
+
+      expect(vm.progress.value.duration, const Duration(minutes: 3));
+      expect(vm.progress.value.position, const Duration(seconds: 42));
+    });
+
+    test('isActive is true while playing and while paused', () async {
+      expect(vm.isActive(a), isFalse);
+      await vm.togglePlayback(a);
+      expect(vm.isActive(a), isTrue);
+      await vm.togglePlayback(a); // pause
+      expect(vm.isActive(a), isTrue);
+      expect(vm.isActive(b), isFalse);
+    });
+
+    test('position ticks update progress without rebuilding the whole feed', () async {
+      await vm.togglePlayback(a);
+      var feedRebuilds = 0;
+      vm.addListener(() => feedRebuilds++);
+
+      for (var s = 1; s <= 5; s++) {
+        player.positionController.add(Duration(seconds: s));
+      }
+      await tick();
+
+      expect(vm.progress.value.position, const Duration(seconds: 5));
+      expect(feedRebuilds, 0);
+    });
+
+    test('seek moves the player and the thumb', () async {
+      await vm.togglePlayback(a);
+      player.durationController.add(const Duration(minutes: 3));
+      await tick();
+
+      await vm.seek(a, const Duration(seconds: 90));
+      expect(player.log.last, 'seek 90s');
+      expect(vm.progress.value.position, const Duration(seconds: 90));
+    });
+
+    test('seek is clamped to the track length', () async {
+      await vm.togglePlayback(a);
+      player.durationController.add(const Duration(minutes: 3));
+      await tick();
+
+      await vm.seek(a, const Duration(minutes: 10));
+      expect(player.log.last, 'seek 180s');
+    });
+
+    test('seek on a post that is not loaded does nothing', () async {
+      await vm.togglePlayback(a);
+      await vm.seek(b, const Duration(seconds: 30));
+      expect(player.log.where((e) => e.startsWith('seek')), isEmpty);
+    });
+
+    test('progress resets when switching tracks and when a track finishes', () async {
+      await vm.togglePlayback(a);
+      player.durationController.add(const Duration(minutes: 3));
+      player.positionController.add(const Duration(seconds: 42));
+      await tick();
+
+      await vm.togglePlayback(b);
+      expect(vm.progress.value.position, Duration.zero);
+      expect(vm.progress.value.duration, isNull);
+
+      player.positionController.add(const Duration(seconds: 10));
+      await tick();
+      player.completeController.add(null);
+      await tick();
+      expect(vm.progress.value, same(PlaybackProgress.zero));
+      expect(vm.isActive(b), isFalse);
+    });
+
+    test('a download finishing after dispose does not crash', () async {
+      service.audioGates['a'] = Completer();
+      final playing = vm.togglePlayback(a);
+      await tick();
+      vm.dispose();
+      service.audioGates['a']!.complete();
+      await playing; // would throw if progress were updated after dispose
     });
   });
 }
