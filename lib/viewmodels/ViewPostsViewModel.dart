@@ -8,6 +8,22 @@ import 'package:tether_social/models/Post.dart';
 import 'package:tether_social/models/PostBatch.dart';
 import 'package:tether_social/services/DemoAudioService.dart';
 
+/// Where the loaded track is, for the scrub bar.
+@immutable
+class PlaybackProgress {
+  final Duration position;
+
+  /// Null until the player reports the track's length.
+  final Duration? duration;
+
+  const PlaybackProgress({this.position = Duration.zero, this.duration});
+
+  static const PlaybackProgress zero = PlaybackProgress();
+
+  PlaybackProgress copyWith({Duration? position, Duration? duration}) =>
+      PlaybackProgress(position: position ?? this.position, duration: duration ?? this.duration);
+}
+
 /// Owns the feed's posts and loads them page by page for DiscoverPostsView.
 class ViewPostsViewModel extends ChangeNotifier {
   final DemoAudioService _service;
@@ -88,6 +104,15 @@ class ViewPostsViewModel extends ChangeNotifier {
   final AudioPlayer Function() _playerFactory;
   AudioPlayer? _player;
   StreamSubscription<void>? _playerCompleteSub;
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<Duration>? _durationSub;
+
+  /// Position and length of the track loaded in the player.
+  ///
+  /// Kept out of notifyListeners() on purpose: the player reports position
+  /// several times a second, and only the active scrub bar needs those
+  /// updates, not the whole feed. Listen with a ValueListenableBuilder.
+  final ValueNotifier<PlaybackProgress> progress = ValueNotifier(PlaybackProgress.zero);
 
   String? _currentPostId; // post loaded into the player (playing or paused)
   bool _isPlaying = false;
@@ -98,6 +123,20 @@ class ViewPostsViewModel extends ChangeNotifier {
   bool isPlaying(Post post) => _isPlaying && _currentPostId == post.postId;
   bool isAudioLoading(Post post) => _audioLoadingPostId == post.postId;
   bool hasAudioError(Post post) => _audioErrorPostId == post.postId;
+
+  /// True if [post] is loaded in the player (playing or paused), so its
+  /// scrub bar is live and can seek.
+  bool isActive(Post post) => _currentPostId == post.postId;
+
+  /// Jumps the active track to [position]. Ignored for any other post.
+  Future<void> seek(Post post, Duration position) async {
+    if (_currentPostId != post.postId || _player == null) return;
+    final Duration? length = progress.value.duration;
+    if (position < Duration.zero) position = Duration.zero;
+    if (length != null && position > length) position = length;
+    _setProgress(progress.value.copyWith(position: position)); // move the thumb immediately
+    await _player!.seek(position);
+  }
 
   /// Play button handler: plays, pauses or resumes [post].
   ///
@@ -137,6 +176,7 @@ class ViewPostsViewModel extends ChangeNotifier {
       _audioLoadingPostId = null;
       _currentPostId = id;
       _isPlaying = true;
+      _setProgress(PlaybackProgress.zero);
       notifyListeners();
       // Tell the player the real format (wav, flac, ...) so every platform can
       // decode it. Older posts without a mimeType fall back to mp3.
@@ -162,7 +202,18 @@ class ViewPostsViewModel extends ChangeNotifier {
       _playerCompleteSub = _player!.onPlayerComplete.listen((_) {
         _currentPostId = null;
         _isPlaying = false;
+        _setProgress(PlaybackProgress.zero);
         notifyListeners();
+      });
+      _positionSub = _player!.onPositionChanged.listen((position) {
+        if (_currentPostId != null) {
+          _setProgress(progress.value.copyWith(position: position));
+        }
+      });
+      _durationSub = _player!.onDurationChanged.listen((duration) {
+        if (_currentPostId != null && duration > Duration.zero) {
+          _setProgress(progress.value.copyWith(duration: duration));
+        }
       });
     }
     return _player!;
@@ -173,6 +224,7 @@ class ViewPostsViewModel extends ChangeNotifier {
     _currentPostId = null;
     _isPlaying = false;
     _audioLoadingPostId = null;
+    _setProgress(PlaybackProgress.zero);
     await _player?.stop();
   }
 
@@ -186,6 +238,11 @@ class ViewPostsViewModel extends ChangeNotifier {
 
   bool _isDisposed = false;
 
+  /// Updates [progress] unless disposed (downloads can finish after dispose).
+  void _setProgress(PlaybackProgress value) {
+    if (!_isDisposed) progress.value = value;
+  }
+
   /// Downloads can finish after the view model is disposed; ignore their
   /// updates instead of crashing.
   @override
@@ -197,7 +254,10 @@ class ViewPostsViewModel extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _playerCompleteSub?.cancel();
+    _positionSub?.cancel();
+    _durationSub?.cancel();
     _player?.dispose();
+    progress.dispose();
     super.dispose();
   }
 }
