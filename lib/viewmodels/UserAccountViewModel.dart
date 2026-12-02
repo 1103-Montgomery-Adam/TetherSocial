@@ -160,8 +160,8 @@ class UserAccountViewModel extends ChangeNotifier {
     isSaving = true;
     notifyListeners();
     try {
-      await _profiles.deleteProfile(uid);
       await _auth.deleteAccount(); // main.dart then shows the login screen
+      await _profiles.deleteProfile(uid);
     } catch (e) {
       error = 'Couldn\'t delete your account. Log in again and retry.';
       debugPrint('UserAccountViewModel.deleteAccount: $e');

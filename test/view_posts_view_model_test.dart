@@ -48,6 +48,7 @@ class FakeAudioService extends Fake implements DemoAudioService {
 /// Records what the view model asks the player to do; plays no sound.
 class FakePlayer extends Fake implements AudioPlayer {
   final List<String> log = [];
+  final List<String?> mimeTypes = []; // mimeType passed to each play()
   final StreamController<void> completeController = StreamController<void>.broadcast();
 
   @override
@@ -55,7 +56,9 @@ class FakePlayer extends Fake implements AudioPlayer {
 
   @override
   Future<void> play(Source source, {double? volume, double? balance, AudioContext? ctx, Duration? position, PlayerMode? mode}) async {
-    log.add('play ${String.fromCharCodes((source as BytesSource).bytes)}');
+    final bytesSource = source as BytesSource;
+    log.add('play ${String.fromCharCodes(bytesSource.bytes)}');
+    mimeTypes.add(bytesSource.mimeType);
   }
 
   @override
@@ -280,6 +283,18 @@ void main() {
 
       await vm.togglePlayback(a);
       expect(player.log, ['play a', 'play a']);
+    });
+
+    test("plays with the post's own mimeType", () async {
+      final wav = a.copyWith(mimeType: 'audio/wav');
+      await vm.togglePlayback(wav);
+      expect(player.mimeTypes, ['audio/wav']);
+    });
+
+    test('falls back to audio/mpeg when a post has no mimeType', () async {
+      final legacy = a.copyWith(mimeType: '');
+      await vm.togglePlayback(legacy);
+      expect(player.mimeTypes, ['audio/mpeg']);
     });
 
     test('dispose releases the player', () {
