@@ -57,3 +57,8 @@ Adam Montgomery, November 30th 2026
         the ViewModel will be gone but notifyListeners is still called on
         that view model. We should consider moving deletion logic to a cloud 
         function.
+Adam Montgomery, November 30th, 2026
+
+-  THINGS TO ADD LATER:
+    -Extend PromptService to support comments on responses
+    -Firebase rules which check users ownerships before they delete stuff

@@ -3,15 +3,18 @@
 
 import 'package:flutter/material.dart';
 import 'package:tether_social/services/DemoAudioService.dart';
+import 'package:tether_social/services/PromptService.dart';
 import 'package:tether_social/theme/TetherTheme.dart';
 import 'package:tether_social/services/AuthService.dart';
+import 'package:tether_social/viewmodels/PromptPageViewModel.dart';
 import 'package:tether_social/viewmodels/ViewPostsViewModel.dart';
 import 'package:tether_social/views/CreatePostView.dart';
 import 'package:tether_social/views/DiscoverPostsView.dart';
+import 'package:tether_social/views/PromptPageView.dart';
 import 'package:tether_social/views/UserAccountView.dart';
 
 /// Root shell of the app: hosts the bottom navigation bar and swaps between
-/// the Feed, Upload and Profile tabs.
+/// the Feed, Prompt, Upload and Profile tabs.
 class MainView extends StatefulWidget {
   final AuthService auth;
   const MainView({super.key, required this.auth});
@@ -25,10 +28,19 @@ class _MainViewState extends State<MainView> {
 
   // Created once and kept for the app's lifetime so the feed survives tab switches.
   final ViewPostsViewModel _viewPostsViewModel = ViewPostsViewModel(DemoAudioService());
+  // `late` because it needs widget.auth, which isn't available until initState.
+  late final PromptPageViewModel _promptPageViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _promptPageViewModel = PromptPageViewModel(PromptService(), widget.auth);
+  }
 
   @override
   void dispose() {
     _viewPostsViewModel.dispose();
+    _promptPageViewModel.dispose();
     super.dispose();
   }
 
@@ -39,6 +51,7 @@ class _MainViewState extends State<MainView> {
         index: _selectedIndex,
         children: [
           DiscoverPostsView(viewModel: _viewPostsViewModel),
+          PromptPageView(viewModel: _promptPageViewModel),
           CreatePostView(auth: widget.auth),
           UserAccountView(auth: widget.auth),
         ],
@@ -56,6 +69,10 @@ class _MainViewState extends State<MainView> {
             NavigationDestination(
               icon: Icon(Icons.home_rounded),
               label: 'Explore',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.forum_rounded),
+              label: 'Prompt',
             ),
             NavigationDestination(
               icon: _UploadIcon(selected: false),
