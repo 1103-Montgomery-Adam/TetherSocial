@@ -57,3 +57,8 @@ Adam Montgomery, November 30th 2026
         the ViewModel will be gone but notifyListeners is still called on
         that view model. We should consider moving deletion logic to a cloud 
         function.
+
+Jackson Palmer, December 6th, 2026
+- Replaced AuthService stub with real Firebase authentication implementation.
+- Firestore rules were tightened to require auth + posterId ownership;
+    the key-escrow Cloudflare Worker still has no auth token check.
