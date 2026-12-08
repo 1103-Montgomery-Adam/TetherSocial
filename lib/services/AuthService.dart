@@ -1,14 +1,10 @@
 // AuthService.dart
 // Author: Elijah 
-// Date: 2026-11-18 (updated 2026-11-28: updateDisplayName, deleteAccount)
+// Date: 2026-11-18 (updated 2026-12-06: real Firebase Authentication implementation)
 //
 // Model layer for accounts: sign-up, login, email verification, sign-out.
-//
-// Backed by Firebase Authentication (converted from the in-memory stub on
-// 2026-11-30; public methods are unchanged, so views and viewmodels didn't change).
-import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 class AppUser {
   final String uid;
@@ -32,21 +28,13 @@ class AuthException implements Exception {
 }
 
 class AuthService extends ChangeNotifier {
-  final FirebaseAuth _firebaseAuth;
-  StreamSubscription<User?>? _userChangesSub;
-
-  /// [firebaseAuth] can be replaced with a fake in tests.
-  AuthService({FirebaseAuth? firebaseAuth})
-      : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance {
-    // Fires on sign-in, sign-out, session restore on app start, token expiry
-    // and profile updates, so main.dart always shows the right screen even when
-    // the change didn't come from one of our methods.
-    _userChangesSub = _firebaseAuth.userChanges().listen((_) => notifyListeners());
+  final fb.FirebaseAuth _auth;
+  AuthService({fb.FirebaseAuth? auth}) : _auth = auth ?? fb.FirebaseAuth.instance {
+    _auth.authStateChanges().listen((_) => notifyListeners());
   }
 
-  /// The signed-in user, or null when signed out.
   AppUser? get currentUser {
-    final User? user = _firebaseAuth.currentUser;
+    final user = _auth.currentUser;
     if (user == null) return null;
     return AppUser(
       uid: user.uid,
@@ -57,148 +45,116 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> signUp({
-  required String displayName,
-  required String email,
-  required String password,
+    required String displayName,
+    required String email,
+    required String password,
   }) async {
     try {
-      final credential = await _firebaseAuth.createUserWithEmailAndPassword(
+      final cred = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
-
-      await credential.user?.updateDisplayName(displayName.trim());
-      await credential.user?.sendEmailVerification();
+      await cred.user?.updateDisplayName(displayName.trim());
+      await cred.user?.sendEmailVerification();
+      await cred.user?.reload();
       notifyListeners();
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') {
-        throw const AuthException('An account with that email already exists.');
-      } else if (e.code == 'weak-password') {
-        throw const AuthException('The password provided is too weak.');
-      } else if (e.code == 'invalid-email') {
-        throw const AuthException('That email address is invalid.');
-      }
-      throw AuthException(e.message ?? 'Sign up failed.');
+    } on fb.FirebaseAuthException catch (e) {
+      throw AuthException(_messageFor(e));
     }
   }
 
-  // Firebase: signInWithEmailAndPassword. Map FirebaseAuthException codes
-  // ('invalid-credential', 'user-disabled', 'too-many-requests') to messages.
   Future<void> signIn({required String email, required String password}) async {
-    final key = email.trim().toLowerCase();
     try {
-      await _firebaseAuth.signInWithEmailAndPassword(
-        email: key,
+      await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
         password: password,
       );
-      notifyListeners();
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'invalid-credential' ||
-          e.code == 'user-not-found' ||
-          e.code == 'wrong-password') {
-        throw const AuthException('Invalid email or password.');
-      } else if (e.code == 'invalid-email') {
-        throw const AuthException('That email address is invalid.');
-      } else if (e.code == 'too-many-requests') {
-        throw const AuthException('Too many attempts. Please try again later.');
-      }
-      throw AuthException(e.message ?? 'Sign in failed.');
+    } on fb.FirebaseAuthException catch (e) {
+      throw AuthException(_messageFor(e));
     }
   }
 
   Future<void> sendVerificationEmail() async {
-    final user = _firebaseAuth.currentUser;
-
-    if (user == null) {
-      throw const AuthException('No user is currently signed in.');
-    }
-
-    if (user.emailVerified) {
-      return;
-    }
-
+    final user = _auth.currentUser;
+    if (user == null) return;
     try {
       await user.sendEmailVerification();
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'too-many-requests') {
-        throw const AuthException('Please wait a moment before requesting another email.');
-      }
-      throw AuthException(e.message ?? 'Could not send verification email.');
+    } on fb.FirebaseAuthException catch (e) {
+      throw AuthException(_messageFor(e));
     }
-}
-
-  // Fetches fresh user data from Firebase and returns whether the email is verified.
-  Future<bool> reloadAndCheckVerified() async {
-    final user = _firebaseAuth.currentUser;
-    if (user == null) return false;
-
-    try {
-      await user.reload();
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-disabled' || e.code == 'user-not-found') {
-        throw const AuthException('This account is no longer available.');
-      }
-      throw AuthException(e.message ?? 'Could not check verification status.');
-    }
-
-    // Re-read currentUser: reload() doesn't update the `user` object above.
-    final refreshed = _firebaseAuth.currentUser;
-    notifyListeners();
-    return refreshed?.emailVerified ?? false;
   }
 
-  /// Emails a password reset link. Succeeds silently for unknown emails so the
-  /// app never reveals which emails have accounts.
+  Future<bool> reloadAndCheckVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    final verified = _auth.currentUser?.emailVerified ?? false;
+    notifyListeners();
+    return verified;
+  }
+
   Future<void> sendPasswordReset(String email) async {
     try {
-      await _firebaseAuth.sendPasswordResetEmail(email: email.trim());
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found') return; // don't reveal that the account doesn't exist
-      if (e.code == 'invalid-email') {
-        throw const AuthException('That email address is invalid.');
-      } else if (e.code == 'too-many-requests') {
-        throw const AuthException('Too many attempts. Please try again later.');
-      }
-      throw AuthException(e.message ?? 'Could not send reset email.');
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on fb.FirebaseAuthException catch (e) {
+      throw AuthException(_messageFor(e));
     }
   }
 
   Future<void> updateDisplayName(String name) async {
-    final user = _firebaseAuth.currentUser;
+    final user = _auth.currentUser;
     if (user == null) throw const AuthException('You\'re signed out.');
     try {
       await user.updateDisplayName(name.trim());
-      await user.reload(); // so currentUser returns the new name right away
+      await user.reload();
       notifyListeners();
-    } on FirebaseAuthException catch (e) {
-      throw AuthException(e.message ?? 'Could not update your name.');
+    } on fb.FirebaseAuthException catch (e) {
+      throw AuthException(_messageFor(e));
     }
   }
 
-  /// Permanently deletes the Firebase account. Firebase requires a recent
-  /// login for this; if it's been too long, the user must log in again first.
   Future<void> deleteAccount() async {
-    final user = _firebaseAuth.currentUser;
+    final user = _auth.currentUser;
     if (user == null) return;
     try {
       await user.delete();
-      notifyListeners();
-    } on FirebaseAuthException catch (e) {
+    } on fb.FirebaseAuthException catch (e) {
       if (e.code == 'requires-recent-login') {
-        throw const AuthException('For security, log in again before deleting your account.');
+        throw const AuthException(
+          'For security, please log in again before deleting your account.',
+        );
       }
-      throw AuthException(e.message ?? 'Could not delete your account.');
+      throw AuthException(_messageFor(e));
     }
   }
 
   Future<void> signOut() async {
-    await _firebaseAuth.signOut();
-    notifyListeners();
+    await _auth.signOut();
   }
 
-  @override
-  void dispose() {
-    _userChangesSub?.cancel();
-    super.dispose();
+  /// Maps Firebase's error codes to user-facing messages.
+  String _messageFor(fb.FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-email':
+        return 'That email doesn\'t look right.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect email or password.';
+      case 'email-already-in-use':
+        return 'An account with that email already exists.';
+      case 'weak-password':
+        return 'Use a stronger password (at least 8 characters).';
+      case 'too-many-requests':
+        return 'Too many attempts. Try again in a few minutes.';
+      case 'operation-not-allowed':
+        return 'Email/password sign-in is not enabled for this project.';
+      case 'requires-recent-login':
+        return 'Please log in again and retry.';
+      default:
+        return 'Something went wrong. Try again.';
+    }
   }
 }
