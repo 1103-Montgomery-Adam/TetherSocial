@@ -1,5 +1,5 @@
 // VerifyEmailViewModel tests
-// Added 2026-12-09 to raise coverage of the viewmodel layer.
+//Jackson Palmer, Created 2026-12-08
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';

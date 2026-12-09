@@ -1,5 +1,5 @@
 // UserAccountViewModel tests
-// Added 2026-12-08 to raise coverage of the viewmodel layer.
+// Jackson Palmer, Created 2026-12-08
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tether_social/services/AuthService.dart';

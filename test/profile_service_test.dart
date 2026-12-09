@@ -1,5 +1,5 @@
 // ProfileService / UserProfile tests
-// Added 2026-12-09 to push line coverage past 75%.
+//Jackson Palmer, created 2026-12-08
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tether_social/services/ProfileService.dart';
 
