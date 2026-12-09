@@ -1,6 +1,7 @@
 // UploadService.dart
 // Author: Elijah 
 // Date: 2026-11-28 (updated: tracksBy for the profile page)
+// Edited by Elijah 
 //
 // Model layer for posting a track: picking an audio file from the device and
 // uploading it with its details.
@@ -34,6 +35,15 @@ class PickedAudio {
     final mb = sizeBytes / (1024 * 1024);
     return mb >= 1 ? '${mb.toStringAsFixed(1)} MB' : '${(sizeBytes / 1024).round()} KB';
   }
+}
+
+/// A cover image picked from the device.
+class PickedImage {
+  final String fileName;
+  final String extension; // lowercase, no dot: "jpg"
+  final Uint8List bytes;
+
+  const PickedImage({required this.fileName, required this.extension, required this.bytes});
 }
 
 class UploadedTrack {
@@ -99,6 +109,39 @@ class UploadService {
   static String contentTypeFor(String extension) =>
       _contentTypes[extension] ?? 'application/octet-stream';
 
+  static const List<String> allowedImageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+  static const int maxImageBytes = 5 * 1024 * 1024; // 5 MB
+
+  static String imageContentTypeFor(String extension) => switch (extension) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => 'image/jpeg',
+      };
+
+  /// Opens the file chooser for a cover image. Returns null if cancelled.
+  Future<PickedImage?> pickCoverImage() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: allowedImageExtensions,
+    );
+    if (file == null) return null;
+
+    final ext = (file.extension ?? '').toLowerCase();
+    if (!allowedImageExtensions.contains(ext)) {
+      throw const UploadException('Pick a JPG, PNG or WebP image.');
+    }
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      throw const UploadException('Couldn\'t read that image. Try another one.');
+    }
+    if (bytes.length > maxImageBytes) {
+      throw const UploadException('That image is over 5 MB.');
+    }
+    return PickedImage(fileName: file.name, extension: ext, bytes: bytes);
+  }
+
   // STUB storage
   //static final Map<String, Uint8List> _fakeBucket = {};
   //static final List<UploadedTrack> _fakePosts = [];
@@ -156,6 +199,8 @@ class UploadService {
     required String genre,
     String description = '',
     String lookingFor = '',
+    String artistName = '',
+    PickedImage? cover,
     void Function(double progress)? onProgress,
   }) async {
     final id = 'track_${DateTime.now().millisecondsSinceEpoch}';
@@ -178,7 +223,7 @@ class UploadService {
       // Byte counts are only meaningful while the upload is running.
       final progressSub = task.snapshotEvents.listen((s) {
         if (s.state == TaskState.running && s.totalBytes > 0) {
-          onProgress?.call(0.9 * s.bytesTransferred / s.totalBytes);
+          onProgress?.call(0.8 * s.bytesTransferred / s.totalBytes);
         }
       });
       try {
@@ -186,7 +231,7 @@ class UploadService {
       } finally {
         await progressSub.cancel();
       }
-      onProgress?.call(0.9);
+      onProgress?.call(0.8);
     } on FirebaseException catch (e) {
       debugPrint('UploadService storage upload failed: $e');
       throw const UploadException('Couldn\'t upload your track. Check your connection and try again.');
@@ -204,6 +249,27 @@ class UploadService {
       throw const UploadException('Couldn\'t secure your track. Try again.');
     }
 
+    // 3b. Upload the cover art, if any. It isn't encrypted: the feed shows it
+    // with a plain image URL.
+    String coverArtUrl = '';
+    Reference? coverRef;
+    if (cover != null) {
+      coverRef = _storage.ref('covers/$id.${cover.extension}');
+      try {
+        await coverRef.putData(
+          cover.bytes,
+          SettableMetadata(contentType: imageContentTypeFor(cover.extension)),
+        );
+        coverArtUrl = await coverRef.getDownloadURL();
+      } catch (e) {
+        debugPrint('UploadService cover upload failed: $e');
+        await _deleteQuietly(() => _keys.deleteKey(trackId: id));
+        await _deleteQuietly(() => ref.delete());
+        throw const UploadException('Couldn\'t upload your cover art. Try again.');
+      }
+    }
+    onProgress?.call(0.9);
+
     // 4. Save the post last, so the feed only ever sees complete tracks.
     final post = Post(
       postId: id,
@@ -215,6 +281,8 @@ class UploadService {
       assetStoragePath: storagePath,
       mimeType: contentTypeFor(audio.extension),
       status: 'published',
+      coverArtUrl: coverArtUrl,
+      artistName: artistName.trim(),
     );
     try {
       await _posts.uploadPost(post: post);
@@ -222,7 +290,8 @@ class UploadService {
       debugPrint('UploadService post save failed: $e');
       await _deleteQuietly(() => _keys.deleteKey(trackId: id));
       await _deleteQuietly(() => ref.delete());
-      throw const UploadException('Could not publish your track. Please ry again.');
+      if (coverRef != null) await _deleteQuietly(() => coverRef!.delete());
+      throw const UploadException('Could not publish your track. Please try again.');
     }
     onProgress?.call(1);
 

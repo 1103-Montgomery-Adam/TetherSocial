@@ -1,11 +1,13 @@
 //Adam Montgomery 11/28/2026
 //This file was created with the help of Claude code!
+// Edited by Elijah 2026-12-08: cover art above each track, artist name
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tether_social/models/Post.dart';
 import 'package:tether_social/theme/TetherTheme.dart';
 import 'package:tether_social/viewmodels/ViewPostsViewModel.dart';
+import 'package:tether_social/views/CoverArt.dart';
 
 /// Explore/feed tab: shows published posts with a play/pause button each.
 /// Posts come from [viewModel]; this view only displays them.
@@ -213,6 +215,22 @@ class _PostCard extends StatelessWidget {
       ),
       child: Column(
         children: [
+          // Cover art above the track. Posts without one show the default
+          // grey music-note image (see CoverArt).
+          // Fills the card's width, but never taller than about 45% of the
+          // screen, so the art, title and artist fit on screen together.
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final maxByHeight = MediaQuery.sizeOf(context).height * 0.45;
+                final side = c.maxWidth < maxByHeight ? c.maxWidth : maxByHeight;
+                return Center(
+                  child: CoverArt(url: post.coverArtUrl, size: side, borderRadius: 12),
+                );
+              },
+            ),
+          ),
           _buildHeader(context),
           // Only the active card listens to position updates; the others
           // show an idle bar and never rebuild during playback.
@@ -250,9 +268,9 @@ class _PostCard extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (post.genre.isNotEmpty)
+                if (post.artistName.isNotEmpty || post.genre.isNotEmpty)
                   Text(
-                    post.genre,
+                    [post.artistName, post.genre].where((s) => s.isNotEmpty).join(' · '),
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall

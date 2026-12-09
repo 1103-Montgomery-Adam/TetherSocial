@@ -1,5 +1,6 @@
 //Adam Montgomery 11/28/2026
 //This file was created with the help of Claude code!
+// Edited by Elijah 2026-12-08: currentPost / isCurrentPlaying for the mini player
 
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
@@ -127,6 +128,18 @@ class ViewPostsViewModel extends ChangeNotifier {
   /// True if [post] is loaded in the player (playing or paused), so its
   /// scrub bar is live and can seek.
   bool isActive(Post post) => _currentPostId == post.postId;
+
+  /// The post loaded in the player (playing or paused), or null. Used by the
+  /// mini player and the full player sheet.
+  Post? get currentPost {
+    for (final p in _posts) {
+      if (p.postId == _currentPostId) return p;
+    }
+    return null;
+  }
+
+  /// True while the current post is playing (false when paused).
+  bool get isCurrentPlaying => _isPlaying && _currentPostId != null;
 
   /// Jumps the active track to [position]. Ignored for any other post.
   Future<void> seek(Post post, Duration position) async {

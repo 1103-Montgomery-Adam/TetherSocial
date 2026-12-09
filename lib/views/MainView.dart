@@ -1,5 +1,6 @@
 //Adam Montgomery 11/28/2026
 //This file was created with the help of Claude code!
+// Edited by Elijah 2026-12-08: mini player above the tab bar
 
 import 'package:flutter/material.dart';
 import 'package:tether_social/services/DemoAudioService.dart';
@@ -8,6 +9,7 @@ import 'package:tether_social/services/AuthService.dart';
 import 'package:tether_social/viewmodels/ViewPostsViewModel.dart';
 import 'package:tether_social/views/CreatePostView.dart';
 import 'package:tether_social/views/DiscoverPostsView.dart';
+import 'package:tether_social/views/MiniPlayerBar.dart';
 import 'package:tether_social/views/UserAccountView.dart';
 
 /// Root shell of the app: hosts the bottom navigation bar and swaps between
@@ -43,31 +45,39 @@ class _MainViewState extends State<MainView> {
           UserAccountView(auth: widget.auth),
         ],
       ),
-      // Colors and fonts come from TetherTheme.navigationBarTheme.
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: TetherColors.border)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) =>
-              setState(() => _selectedIndex = index),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_rounded),
-              label: 'Explore',
+      // Mini player (only while a track is loaded) sits above the tab bar, so
+      // it stays visible on every tab.
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MiniPlayerBar(viewModel: _viewPostsViewModel),
+          // Colors and fonts come from TetherTheme.navigationBarTheme.
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: TetherColors.border)),
             ),
-            NavigationDestination(
-              icon: _UploadIcon(selected: false),
-              selectedIcon: _UploadIcon(selected: true),
-              label: 'Upload',
+            child: NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) =>
+                  setState(() => _selectedIndex = index),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'Explore',
+                ),
+                NavigationDestination(
+                  icon: _UploadIcon(selected: false),
+                  selectedIcon: _UploadIcon(selected: true),
+                  label: 'Upload',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_rounded),
+                  label: 'Profile',
+                ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
