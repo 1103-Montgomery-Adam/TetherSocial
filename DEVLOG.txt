@@ -62,3 +62,32 @@ Jackson Palmer, December 6th, 2026
 - Replaced AuthService stub with real Firebase authentication implementation.
 - Firestore rules were tightened to require auth + posterId ownership;
     the key-escrow Cloudflare Worker still has no auth token check.
+
+2026-12-08 - Elijah Gutierrez
+Cover art
+- Upload tab: added an optional "Add cover art" picker (JPG/PNG/WebP, max
+  5 MB) with a thumbnail preview and remove button.
+- Covers upload to Firebase Storage at covers/<trackId>.<ext>; the post saves
+  the image URL. Cleanup on failure removes the cover, audio and key.
+- Post model: added coverArtUrl and artistName (artist name is saved with
+  each post so the feed and player can show it).
+- Explore: every card now shows cover art above the track, sized to fill the
+  card width but capped by screen height so art, title and artist fit on
+  screen together. Tracks without art show a default grey music-note image.
+- New CoverArt widget used everywhere covers appear.
+
+Now-playing player
+- Mini player bar above the bottom tabs while a track is loaded: small cover,
+  song name, artist, play/pause and a thin progress line. Stays visible on
+  every tab.
+- Tapping it opens a full player sheet: large cover (near full width), song
+  name, artist, genre, scrub bar with times, play/pause, and the
+  "looking for" note.
+- ViewPostsViewModel: added currentPost and isCurrentPlaying so the players
+  can read the track the Explore feed is playing.
+
+Files
+- New: CoverArt.dart, MiniPlayerBar.dart, NowPlayingSheet.dart
+- Changed: UploadService.dart, UploadViewModel.dart, CreatePostView.dart
+- Changed (additive only): Post.dart, ViewPostsViewModel.dart,
+  DiscoverPostsView.dart, MainView.dart

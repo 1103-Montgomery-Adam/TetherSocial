@@ -1,6 +1,7 @@
 // CreatePostView.dart
 // Author: Elijah 
 // Date: 2026-11-28
+// Edited by Elijah 2026-12-08: optional cover art picker
 //
 // The Upload tab in MainView: pick an audio file, add details, and post it.
 // All logic lives in UploadViewModel; this file only draws the form.
@@ -74,6 +75,10 @@ class _CreatePostViewState extends State<CreatePostView> {
 
                     // --- A. Audio file ---
                     _audioPicker(theme, busy),
+                    const SizedBox(height: 12),
+
+                    // --- A2. Cover art (optional) ---
+                    _coverPicker(theme, busy),
                     const SizedBox(height: 20),
 
                     // --- B. Fields ---
@@ -218,6 +223,44 @@ class _CreatePostViewState extends State<CreatePostView> {
           tooltip: 'Remove',
           icon: const Icon(Icons.close_rounded),
           onPressed: busy ? null : _viewModel.removeAudio,
+        ),
+      ),
+    );
+  }
+
+  Widget _coverPicker(ThemeData theme, bool busy) {
+    if (_viewModel.isPickingCover) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final cover = _viewModel.cover;
+    if (cover == null) {
+      return OutlinedButton.icon(
+        onPressed: busy ? null : _viewModel.pickCover,
+        icon: const Icon(Icons.image_rounded),
+        label: const Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Text('Add cover art (optional)'),
+        ),
+      );
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Image.memory(cover.bytes, width: 48, height: 48, fit: BoxFit.cover),
+        ),
+        title: Text(cover.fileName, overflow: TextOverflow.ellipsis),
+        subtitle: const Text('Cover art'),
+        trailing: IconButton(
+          tooltip: 'Remove',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: busy ? null : _viewModel.removeCover,
         ),
       ),
     );
