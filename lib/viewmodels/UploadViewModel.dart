@@ -1,6 +1,7 @@
 // UploadViewModel.dart
 // Author: Elijah 
 // Date: 2026-11-28
+// Edited by Elijah: optional cover art
 import 'package:flutter/foundation.dart';
 import 'package:tether_social/services/AuthService.dart';
 import 'package:tether_social/services/UploadService.dart';
@@ -19,16 +20,18 @@ class UploadViewModel extends ChangeNotifier {
 
   // --- State the view reads ---
   PickedAudio? audio;
+  PickedImage? cover; // optional cover art
   String? genre;
   bool agreedToHumanMadePledge = false;
 
   bool isPicking = false;
+  bool isPickingCover = false;
   bool isUploading = false;
   double progress = 0; // 0.0 to 1.0 while uploading
   String? error;
   String? successMessage;
 
-  bool get isBusy => isPicking || isUploading;
+  bool get isBusy => isPicking || isPickingCover || isUploading;
 
   // --- Form validators (TextFormField shape: message, or null if fine) ---
   static String? validateTitle(String? value) {
@@ -64,6 +67,31 @@ class UploadViewModel extends ChangeNotifier {
 
   void removeAudio() {
     audio = null;
+    notifyListeners();
+  }
+
+  Future<void> pickCover() async {
+    if (isBusy) return;
+    isPickingCover = true;
+    error = null;
+    successMessage = null;
+    notifyListeners();
+    try {
+      final picked = await _uploads.pickCoverImage();
+      if (picked != null) cover = picked; // null = cancelled; keep old pick
+    } on UploadException catch (e) {
+      error = e.message;
+    } catch (e) {
+      error = 'Couldn\'t open that image.';
+      debugPrint('UploadViewModel.pickCover: $e');
+    } finally {
+      isPickingCover = false;
+      notifyListeners();
+    }
+  }
+
+  void removeCover() {
+    cover = null;
     notifyListeners();
   }
 
@@ -114,6 +142,8 @@ class UploadViewModel extends ChangeNotifier {
         genre: genre!,
         description: description,
         lookingFor: lookingFor,
+        artistName: _auth.currentUser!.displayName,
+        cover: cover,
         onProgress: (p) {
           progress = p;
           notifyListeners();
@@ -137,6 +167,7 @@ class UploadViewModel extends ChangeNotifier {
 
   void _clearForm() {
     audio = null;
+    cover = null;
     genre = null;
     agreedToHumanMadePledge = false;
     progress = 0;

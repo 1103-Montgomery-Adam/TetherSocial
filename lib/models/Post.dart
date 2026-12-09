@@ -1,4 +1,5 @@
 //Updated by Jackson Palmer, 11/28/26
+// Edited by Elijah 2026-12-08: added coverArtUrl and artistName
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -24,6 +25,13 @@ class Post {
   /// 'pending' / 'held' / 'failed'.
   final String status;
 
+  /// Download URL of the cover image, or '' if the track has none.
+  final String coverArtUrl;
+
+  /// Poster's display name, saved with the post so the feed and player can
+  /// show it without looking up the user.
+  final String artistName;
+
   /// ChaCha20 key for this post's audio, fetched from Cloudflare.
   /// Kept in memory only: deliberately left out of toJson/fromJson so it is
   /// never written to Firestore.
@@ -42,6 +50,8 @@ class Post {
     this.mimeType = 'audio/mpeg',
     Timestamp? createdAt,
     this.status = 'published',
+    this.coverArtUrl = '',
+    this.artistName = '',
     this.decryptionKey,
     this.audioBytes,
   }) : createdAt = createdAt ?? Timestamp.fromMillisecondsSinceEpoch(0);
@@ -59,6 +69,8 @@ class Post {
       mimeType: json['mimeType'] ?? 'audio/mpeg',
       createdAt: rawCreatedAt is Timestamp ? rawCreatedAt : null,
       status: json['status'] ?? 'published',
+      coverArtUrl: json['coverArtUrl'] ?? '',
+      artistName: json['artistName'] ?? '',
     );
   }
 
@@ -75,6 +87,8 @@ class Post {
     String? mimeType,
     Timestamp? createdAt,
     String? status,
+    String? coverArtUrl,
+    String? artistName,
     Uint8List? decryptionKey,
     Uint8List? audioBytes,
   }) {
@@ -89,6 +103,8 @@ class Post {
       mimeType: mimeType ?? this.mimeType,
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
+      coverArtUrl: coverArtUrl ?? this.coverArtUrl,
+      artistName: artistName ?? this.artistName,
       decryptionKey: decryptionKey ?? this.decryptionKey,
       audioBytes: audioBytes ?? this.audioBytes,
     );
@@ -108,6 +124,8 @@ class Post {
       'assetStoragePath': assetStoragePath,
       'mimeType': mimeType,
       'status': status,
+      'coverArtUrl': coverArtUrl,
+      'artistName': artistName,
     };
   }
 }
