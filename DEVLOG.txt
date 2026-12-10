@@ -96,3 +96,9 @@ Files
 - Changed: UploadService.dart, UploadViewModel.dart, CreatePostView.dart
 - Changed (additive only): Post.dart, ViewPostsViewModel.dart,
   DiscoverPostsView.dart, MainView.dart
+
+
+
+
+
+
