@@ -58,28 +58,6 @@ class _MainViewState extends State<MainView> {
           UserAccountView(auth: widget.auth),
         ],
       ),
-      // Colors and fonts come from TetherTheme.navigationBarTheme.
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: TetherColors.border)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) =>
-              setState(() => _selectedIndex = index),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_rounded),
-              label: 'Explore',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.forum_rounded),
-              label: 'Prompt',
-            ),
-            NavigationDestination(
-              icon: _UploadIcon(selected: false),
-              selectedIcon: _UploadIcon(selected: true),
-              label: 'Upload',
       // Mini player (only while a track is loaded) sits above the tab bar, so
       // it stays visible on every tab.
       bottomNavigationBar: Column(
@@ -99,6 +77,10 @@ class _MainViewState extends State<MainView> {
                 NavigationDestination(
                   icon: Icon(Icons.home_rounded),
                   label: 'Explore',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.forum_rounded),
+                  label: 'Prompt',
                 ),
                 NavigationDestination(
                   icon: _UploadIcon(selected: false),
