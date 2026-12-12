@@ -1,0 +1,27 @@
+How PromptService works...
+-Begins by defining PromptPageView along with it's 
+    associated state tracker PromptPageViewState
+
+-init function within PromptPageViewState is run automatically
+    and calls the view models .load() function which populates
+    the view model with both the prompt and the current responses.
+
+-employs a confirm delete function to make sure a user is sure they
+    want to delete an associated response, calls delete.
+
+-buildBody actually stores the view itself, buildBody holds the prompt
+
+-composed of a prompt card, UI typing interface Composer, optional error
+    message slot, user responses and general responses
+
+-notifyListeners is SO important, that is what drives state change on a view!
+
+-Composer is fed input text stream, has fancy void callback which calls 
+    the VIEWS _submit function. This function then uses the Current instance
+    of the Composer and retrieved the text Composer.text to send. Remember
+    that the state view HOLDS the actual COMPOSER. The Composer widget and 
+    _composer class are seperate entities.
+
+-TextBubbles have the optional initial and onCallback fields. We pass 
+    these for OUR list of responses, since we need our initial and
+    the ability to delete these responses, the others don't need em.
